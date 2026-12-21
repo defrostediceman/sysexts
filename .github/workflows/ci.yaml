@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: defrostediceman/actions/checkout@main
+      - uses: defrostediceman/actions/setup-just@main
+      - uses: defrostediceman/actions/setup-podman@main
+        with:
+          version: "6"
+      - run: just check
+
+  nvidia:
+    name: nvidia
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: defrostediceman/actions/checkout@main
+      - uses: defrostediceman/actions/setup-just@main
+      - uses: defrostediceman/actions/setup-podman@main
+        with:
+          version: "6"
+      # signed with a test key made for the run
+      - run: just nvidia-tree "$RUNNER_TEMP/nvidia" && echo "version=$(< "$RUNNER_TEMP/nvidia/version")" >> "$GITHUB_OUTPUT"
+        id: tree
+      - uses: defrostediceman/actions/sysext@main
+        id: sysext
+        with:
+          name: nvidia
+          version: ${{ steps.tree.outputs.version }}
+          tree: ${{ runner.temp }}/nvidia/tree
+          arch: x86-64
+          id: fedora
+          version-id: "45"
+          reload-manager: "true"
+          out: ${{ runner.temp }}/dry-run
+      - run: just nvidia-test "$IMAGE"
+        env:
+          IMAGE: ${{ steps.sysext.outputs.image }}
+      - uses: defrostediceman/actions/release-step@main
+        with:
+          step: dry-run
+          dir: ${{ runner.temp }}/dry-run

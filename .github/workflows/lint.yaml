@@ -1,0 +1,23 @@
+name: Lint
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Validate title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: defrostediceman/actions/lint@main
+        with:
+          title: ${{ github.event.pull_request.title }}
